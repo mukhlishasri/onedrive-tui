@@ -83,6 +83,29 @@ select_profile() {
 }
 
 select_profile
+
+is_monitor_running() {
+    if systemctl --user is-active --quiet "$SVC_NAME" 2>/dev/null; then
+        return 0
+    fi
+    if pgrep -f "onedrive.*--confdir.*$ONEDRIVE_CONFDIR.*--monitor" > /dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+stop_monitor() {
+    systemctl --user stop "$SVC_NAME" >/dev/null 2>&1
+    pkill -f "onedrive.*--confdir.*$ONEDRIVE_CONFDIR.*--monitor" >/dev/null 2>&1
+}
+
+start_monitor() {
+    systemctl --user start "$SVC_NAME" >/dev/null 2>&1
+    if [ $? -ne 0 ]; then
+        nohup onedrive --confdir "$ONEDRIVE_CONFDIR" --monitor > /dev/null 2>&1 &
+    fi
+}
+
 show_menu() {
     whiptail --title "OneDrive Main Menu" \
         --backtitle "$BACKTITLE" \
@@ -220,7 +243,18 @@ while true; do
             clear
             echo "Starting Synchronization..."
             echo "----------------------------------------"
+            WAS_RUNNING=0
+            if is_monitor_running; then
+                WAS_RUNNING=1
+                echo "Temporarily stopping background monitor to avoid conflicts..."
+                stop_monitor
+                sleep 2
+            fi
             onedrive --confdir "$ONEDRIVE_CONFDIR" --sync -s
+            if [ $WAS_RUNNING -eq 1 ]; then
+                echo "Restarting background monitor..."
+                start_monitor
+            fi
             echo "----------------------------------------"
             echo "Synchronization complete."
             pause
@@ -232,7 +266,18 @@ while true; do
                 clear
                 echo "Starting Full Resync..."
                 echo "----------------------------------------"
+                WAS_RUNNING=0
+                if is_monitor_running; then
+                    WAS_RUNNING=1
+                    echo "Temporarily stopping background monitor to avoid conflicts..."
+                    stop_monitor
+                    sleep 2
+                fi
                 onedrive --confdir "$ONEDRIVE_CONFDIR" --resync --sync -s
+                if [ $WAS_RUNNING -eq 1 ]; then
+                    echo "Restarting background monitor..."
+                    start_monitor
+                fi
                 echo "----------------------------------------"
                 echo "Resync complete."
                 pause
@@ -312,8 +357,19 @@ while true; do
             clear
             echo "Authentication"
             echo "----------------------------------------"
+            WAS_RUNNING=0
+            if is_monitor_running; then
+                WAS_RUNNING=1
+                echo "Temporarily stopping background monitor to avoid conflicts..."
+                stop_monitor
+                sleep 2
+            fi
             echo "Please follow any prompts below to authenticate."
             onedrive --confdir "$ONEDRIVE_CONFDIR" --reauth
+            if [ $WAS_RUNNING -eq 1 ]; then
+                echo "Restarting background monitor..."
+                start_monitor
+            fi
             echo "----------------------------------------"
             pause
             ;;
