@@ -23,12 +23,24 @@ select_profile() {
     for dir in "$config_base"/onedrive*; do
         if [ -d "$dir" ]; then
             local profile_name=$(basename "$dir")
+            local short_name=""
+            local svc_check="onedrive"
+            
             if [ "$profile_name" = "onedrive" ]; then
-                profiles+=("default" "$dir")
+                short_name="default"
             else
-                local name=${profile_name#onedrive-}
-                profiles+=("$name" "$dir")
+                short_name="${profile_name#onedrive-}"
+                svc_check="onedrive@${short_name}"
             fi
+            
+            local status_text=""
+            if systemctl --user is-active --quiet "$svc_check" 2>/dev/null; then
+                status_text="(Running) "
+            elif pgrep -f "onedrive.*--confdir.*$dir.*--monitor" > /dev/null; then
+                status_text="(Running) "
+            fi
+            
+            profiles+=("$short_name" "${status_text}${dir}")
         fi
     done
     
@@ -41,7 +53,7 @@ select_profile() {
     
     local choice
     choice=$(whiptail --title "Select Profile" --backtitle "OneDrive Client TUI" \
-        --menu "Select a OneDrive profile to manage:" 20 60 10 \
+        --menu "Select a OneDrive profile to manage:" 20 75 10 \
         "${profiles[@]}" \
         3>&1 1>&2 2>&3)
         
@@ -82,6 +94,13 @@ select_profile() {
     fi
 }
 
+show_welcome() {
+    whiptail --title "Welcome to OneDrive TUI" \
+        --backtitle "OneDrive Client TUI" \
+        --msgbox "Welcome to the OneDrive Client TUI!\n\nThis tool helps you manage your abraunegg/onedrive client configurations, sync status, and background monitors easily via a terminal interface.\n\nPress OK to continue and select your profile." 12 70
+}
+
+show_welcome
 select_profile
 
 is_monitor_running() {
@@ -102,7 +121,8 @@ stop_monitor() {
 start_monitor() {
     systemctl --user start "$SVC_NAME" >/dev/null 2>&1
     if [ $? -ne 0 ]; then
-        nohup onedrive --confdir "$ONEDRIVE_CONFDIR" --monitor > /dev/null 2>&1 &
+        nohup onedrive --confdir "$ONEDRIVE_CONFDIR" --monitor </dev/null >/dev/null 2>&1 &
+        disown
     fi
 }
 
@@ -127,7 +147,7 @@ show_menu() {
 
 pause() {
     echo ""
-    read -p "Press [Enter] to return to the menu..."
+    read -p "Press [Enter] to return to the menu..." </dev/tty
 }
 
 manage_sync_list() {
@@ -306,7 +326,8 @@ while true; do
             if [ $? -eq 0 ]; then
                 whiptail --title "Success" --backtitle "$BACKTITLE" --msgbox "Background monitor service started successfully via systemctl." 8 60
             else
-                nohup onedrive --confdir "$ONEDRIVE_CONFDIR" --monitor > /dev/null 2>&1 &
+                nohup onedrive --confdir "$ONEDRIVE_CONFDIR" --monitor </dev/null >/dev/null 2>&1 &
+                disown
                 if [ $? -eq 0 ]; then
                     whiptail --title "Success (Fallback)" --backtitle "$BACKTITLE" --msgbox "systemctl failed. Started background monitor via nohup instead." 8 60
                 else
