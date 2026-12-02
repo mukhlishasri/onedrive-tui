@@ -5,15 +5,15 @@ A terminal interface for the [abraunegg/onedrive](https://github.com/abraunegg/o
 ## Requirements
 
 - The **abraunegg/onedrive** client, installed and on your `PATH`. See its [install guide](https://github.com/abraunegg/onedrive/blob/master/docs/install.md).
-- **Go 1.24 or newer** and `dpkg-deb` (part of `dpkg`, already present on Debian and Ubuntu), only to build the package.
+- Nothing else to install the released `.deb`. Building from source needs **Go 1.24 or newer**.
 
 ## Install on Debian / Ubuntu (.deb)
 
-Build the package from the repository root, then install it:
+Download the latest `.deb` from the [Releases page](https://github.com/mukhlishasri/onedrive-tui/releases/latest), or fetch and install version 1.0.1 (64-bit Intel/AMD) directly:
 
 ```bash
-go run ./tools/mkdeb
-sudo apt install ./dist/onedrive-tui_1.0.1_amd64.deb
+wget https://github.com/mukhlishasri/onedrive-tui/releases/download/v1.0.1/onedrive-tui_1.0.1_amd64.deb
+sudo apt install ./onedrive-tui_1.0.1_amd64.deb
 ```
 
 After that, start it from any terminal:
@@ -24,6 +24,17 @@ onedrive-tui
 
 The package installs a single file, `/usr/bin/onedrive-tui`, and has no package dependencies: the program is one statically linked binary, so installing it never pulls in or changes anything else. You install the `onedrive` client yourself, from whichever source you prefer.
 
+To remove it again: `sudo apt remove onedrive-tui`. Your OneDrive profiles and settings are not touched.
+
+## Build the .deb yourself
+
+You need Go 1.24 or newer and `dpkg-deb`. From the repository root:
+
+```bash
+go run ./tools/mkdeb
+sudo apt install ./dist/onedrive-tui_1.0.1_amd64.deb
+```
+
 Options for the packager:
 
 | Flag | Default | Meaning |
@@ -31,8 +42,6 @@ Options for the packager:
 | `-version` | `1.0.1` | Version written into the package and shown by `onedrive-tui --version` |
 | `-arch` | your machine's | Target architecture, for example `amd64` or `arm64` |
 | `-maintainer` | your git user name | Maintainer field of the package |
-
-To remove it again: `sudo apt remove onedrive-tui`. Your OneDrive profiles and settings are not touched.
 
 ## Run without installing
 
