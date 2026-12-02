@@ -1,0 +1,276 @@
+package main
+
+import (
+	"os"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+var (
+	accent = lipgloss.AdaptiveColor{Light: "#0F6CBD", Dark: "#4DA3FF"}
+	muted  = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#8B93A1"}
+	good   = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
+	bad    = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#F87171"}
+	warn   = lipgloss.AdaptiveColor{Light: "#B45309", Dark: "#FBBF24"}
+
+	badgeStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#0F6CBD")).Padding(0, 1)
+	boldStyle    = lipgloss.NewStyle().Bold(true)
+	mutedStyle   = lipgloss.NewStyle().Foreground(muted)
+	accentStyle  = lipgloss.NewStyle().Foreground(accent).Bold(true)
+	goodStyle    = lipgloss.NewStyle().Foreground(good)
+	badStyle     = lipgloss.NewStyle().Foreground(bad)
+	warnStyle    = lipgloss.NewStyle().Foreground(warn)
+	buttonStyle  = lipgloss.NewStyle().Padding(0, 2).Foreground(muted)
+	buttonActive = lipgloss.NewStyle().Padding(0, 2).Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(lipgloss.Color("#0F6CBD"))
+)
+
+func (m *model) View() string {
+	if m.width == 0 {
+		return ""
+	}
+	var crumb, help string
+	var body []string
+
+	switch m.screen {
+	case scrProfiles:
+		crumb, body, help = "Profiles", m.profilesBody(), "↑/↓ move · enter open · n new profile · q quit"
+	case scrNewProfile:
+		crumb, help = "Profiles › New", "enter create · esc cancel"
+		body = []string{
+			boldStyle.Render("New profile"),
+			"",
+			"Each profile is a separate OneDrive account with its own settings.",
+			"Give it a short name using letters, numbers, - or _.",
+			"",
+			m.input.View(),
+		}
+	case scrMain:
+		crumb, body, help = m.profile.Name, m.mainBody(), "↑/↓ move · enter select · esc profiles · q quit"
+	case scrConfig:
+		crumb, body = m.profile.Name+" › Settings", m.configBody()
+		help = "↑/↓ move · enter change · d reset to default · esc back"
+	case scrConfigEdit:
+		crumb, help = m.profile.Name+" › Settings › "+m.editing.key, "enter save · esc cancel"
+		body = []string{
+			boldStyle.Render(m.editing.key),
+			"",
+			m.editing.help,
+			mutedStyle.Render("Leave empty to use the default (" + orNone(m.editing.def) + ")."),
+			"",
+			m.input.View(),
+		}
+	case scrSyncList:
+		crumb, help = m.profile.Name+" › Choose what to sync", "ctrl+s save · esc cancel"
+		body = []string{
+			boldStyle.Render("Sync list") + mutedStyle.Render("  "+tilde(m.profile.SyncListFile())),
+			"One path per line, relative to the top of your OneDrive. Leave it empty to sync everything.",
+			mutedStyle.Render("  /Documents          sync this folder"),
+			mutedStyle.Render("  !/Documents/Temp    but leave this one out (put exclusions first)"),
+			"",
+		}
+		body = append(body, strings.Split(m.ta.View(), "\n")...)
+	case scrTask:
+		crumb, body, help = m.profile.Name+" › "+m.taskTitle, m.taskBody(), m.taskHelp()
+	case scrConfirm:
+		crumb, body, help = m.profile.Name, m.confirmBody(), "←/→ choose · enter confirm · esc cancel"
+	}
+
+	h := m.bodyHeight()
+	if len(body) > h {
+		body = body[:h]
+	}
+	for len(body) < h {
+		body = append(body, "")
+	}
+
+	status := ""
+	switch {
+	case m.busy != "":
+		status = m.spin.View() + " " + m.busy
+	case m.flash != "" && m.flashErr:
+		status = badStyle.Render("✗ " + m.flash)
+	case m.flash != "":
+		status = goodStyle.Render(m.flash)
+	}
+
+	lines := []string{badgeStyle.Render("OneDrive") + "  " + mutedStyle.Render(crumb), ""}
+	lines = append(lines, body...)
+	lines = append(lines, "", status, mutedStyle.Render(help))
+
+	clip := lipgloss.NewStyle().MaxWidth(m.width)
+	for i, l := range lines {
+		lines[i] = clip.Render("  " + l)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (m *model) profilesBody() []string {
+	lines := []string{boldStyle.Render("Which OneDrive account do you want to manage?"), ""}
+	if m.rows == nil {
+		return append(lines, mutedStyle.Render("Looking for profiles…"))
+	}
+	for i, r := range m.rows {
+		state := mutedStyle.Render("○ not signed in")
+		switch {
+		case r.mon.running:
+			state = goodStyle.Render("● syncing in background")
+		case r.signedIn:
+			state = mutedStyle.Render("● signed in, monitor off")
+		}
+		lines = append(lines, cursorLine(i == m.rowCursor, pad(r.Name, 22), state+mutedStyle.Render("   "+tilde(r.Dir))))
+	}
+	lines = append(lines, "", cursorLine(m.rowCursor == len(m.rows), "+ New profile", ""))
+	return lines
+}
+
+func (m *model) mainBody() []string {
+	account := warnStyle.Render("○ Not signed in")
+	if m.signedIn {
+		account = goodStyle.Render("● Signed in")
+	}
+	monitor := mutedStyle.Render("○ Off")
+	if m.mon.running {
+		monitor = goodStyle.Render("● Running") + mutedStyle.Render(" ("+m.mon.how+")")
+	}
+	folder := m.cfg["sync_dir"]
+	if folder == "" {
+		folder = "~/OneDrive"
+	}
+	label := func(s string) string { return mutedStyle.Render(pad(s, 9)) }
+	head := []string{
+		label("Account") + account,
+		label("Monitor") + monitor,
+		label("Folder") + folder,
+	}
+	if m.needsResync {
+		head = append(head, warnStyle.Render("! Some changes need a “Full resync” before they take effect."))
+	}
+	head = append(head, "")
+
+	var list []string
+	cur := 0
+	for i, it := range m.menu() {
+		if it.id == "" {
+			if i > 0 {
+				list = append(list, "")
+			}
+			list = append(list, mutedStyle.Render(strings.ToUpper(it.label)))
+			continue
+		}
+		if i == m.menuCursor {
+			cur = len(list)
+		}
+		list = append(list, cursorLine(i == m.menuCursor, pad(it.label, 28), mutedStyle.Render(it.desc)))
+	}
+	return append(head, window(list, cur, m.bodyHeight()-len(head))...)
+}
+
+func (m *model) configBody() []string {
+	var list []string
+	for i, o := range options {
+		val, set := m.cfg[o.key]
+		shown := mutedStyle.Render(orNone(o.def) + "  (default)")
+		if set {
+			shown = val
+			if o.kind == kindBool {
+				shown = map[bool]string{true: goodStyle.Render("on"), false: "off"}[val == "true"]
+			}
+		} else if o.kind == kindBool {
+			shown = mutedStyle.Render(map[bool]string{true: "on", false: "off"}[o.def == "true"] + "  (default)")
+		}
+		list = append(list, cursorLine(i == m.cfgCursor, pad(o.key, 30), shown))
+	}
+	foot := []string{"", options[m.cfgCursor].help}
+	if options[m.cfgCursor].resync {
+		foot = append(foot, warnStyle.Render("Changing this needs a full resync afterwards."))
+	}
+	return append(window(list, m.cfgCursor, m.bodyHeight()-3), foot...)
+}
+
+func (m *model) taskBody() []string {
+	var status string
+	switch {
+	case m.taskRunning && m.taskCancelled:
+		status = m.spin.View() + " Cancelling…"
+	case m.taskRunning && m.taskKind == "logs":
+		status = m.spin.View() + " Following the log"
+	case m.taskRunning:
+		status = m.spin.View() + " Working…"
+	case m.taskCancelled:
+		status = warnStyle.Render("■ Cancelled")
+	case m.taskErr != nil:
+		status = badStyle.Render("✗ Failed: " + m.taskErr.Error())
+	default:
+		status = goodStyle.Render("✓ Done")
+	}
+	out := []string{status, ""}
+	if len(m.taskLines) == 0 && m.taskRunning {
+		return append(out, mutedStyle.Render("Waiting for output…"))
+	}
+	return append(out, strings.Split(m.vp.View(), "\n")...)
+}
+
+func (m *model) taskHelp() string {
+	switch {
+	case m.taskRunning && m.taskKind == "logs":
+		return "↑/↓ scroll · esc back"
+	case m.taskRunning:
+		return "↑/↓ scroll · x cancel"
+	}
+	return "↑/↓ scroll · esc back"
+}
+
+func (m *model) confirmBody() []string {
+	c := m.confirm
+	out := []string{boldStyle.Render(c.title), ""}
+	wrapped := lipgloss.NewStyle().Width(min(m.contentWidth(), 72)).Render(c.body)
+	out = append(out, strings.Split(wrapped, "\n")...)
+	no, yes := buttonActive, buttonStyle
+	if c.yes {
+		no, yes = buttonStyle, buttonActive
+	}
+	return append(out, "", no.Render("Cancel")+" "+yes.Render(c.yesLabel))
+}
+
+// ---- small helpers ---------------------------------------------------------
+
+func cursorLine(selected bool, label, rest string) string {
+	if selected {
+		return accentStyle.Render("❯ "+label) + " " + rest
+	}
+	return "  " + label + " " + rest
+}
+
+func pad(s string, n int) string {
+	if w := lipgloss.Width(s); w < n {
+		return s + strings.Repeat(" ", n-w)
+	}
+	return s
+}
+
+// window returns at most h of the lines, scrolled so that line cur is visible.
+func window(lines []string, cur, h int) []string {
+	if h < 1 {
+		h = 1
+	}
+	if len(lines) <= h {
+		return lines
+	}
+	start := min(max(cur-h/2, 0), len(lines)-h)
+	return lines[start : start+h]
+}
+
+func tilde(path string) string {
+	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(path, home+"/") {
+		return "~" + strings.TrimPrefix(path, home)
+	}
+	return path
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
+}

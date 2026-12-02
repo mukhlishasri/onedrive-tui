@@ -1,66 +1,95 @@
 # OneDrive TUI
 
-A terminal user interface (TUI) wrapper for the [abraunegg/onedrive](https://github.com/abraunegg/onedrive) client, built using `whiptail`. This script provides a simple, menu-driven way to manage your OneDrive synchronization, edit configurations, and control the background monitor service without needing to memorize CLI flags.
+A terminal interface for the [abraunegg/onedrive](https://github.com/abraunegg/onedrive) client, written in Go. It lets you sync, change settings, manage several accounts and control the background monitor from menus, without remembering command-line flags.
 
-## Prerequisites
+## Requirements
 
-Before using this script, ensure you have the following installed on your system:
+- The **abraunegg/onedrive** client, installed and on your `PATH`. See its [install guide](https://github.com/abraunegg/onedrive/blob/master/docs/install.md).
+- **Go 1.24 or newer** and `dpkg-deb` (part of `dpkg`, already present on Debian and Ubuntu), only to build the package.
 
-1. **`whiptail`**: Used for rendering the TUI.
-   ```bash
-   sudo apt install whiptail
-   ```
-2. **`abraunegg/onedrive` client**: The actual backend client that handles synchronization. Follow the instructions on their [GitHub page](https://github.com/abraunegg/onedrive) to install it for your specific distribution.
+## Install on Debian / Ubuntu (.deb)
 
-## Usage
+Build the package from the repository root, then install it:
 
-1. Make the script executable:
-   ```bash
-   chmod +x onedrive-tui.sh
-   ```
-2. Run the script:
-   ```bash
-   ./onedrive-tui.sh
-   ```
+```bash
+go run ./tools/mkdeb
+sudo apt install ./dist/onedrive-tui_1.0.0_amd64.deb
+```
 
-## Features
+After that, start it from any terminal:
 
-When you launch the script, you will be presented with a main menu containing the following options:
+```bash
+onedrive-tui
+```
 
-### 1. Synchronize Now
-Triggers a standard synchronization (`onedrive --sync`). This will upload and download changes between your local machine and OneDrive based on your configuration.
+The package installs a single file, `/usr/bin/onedrive-tui`. It recommends the `onedrive` package, so `apt` installs the client too if your package sources provide it.
 
-### 2. Full Resync (Rebuild Database)
-Performs a full resync (`onedrive --resync --sync`). This deletes the local state database and rebuilds it from the current online state. **Use this only when necessary**, such as after changing your `sync_dir` or modifying your `sync_list`.
+Options for the packager:
 
-### 3. View Sync Status
-Displays the current synchronization status (`onedrive --display-sync-status`) in a scrollable text box, helping you identify any pending changes or errors.
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-version` | `1.0.0` | Version written into the package and shown by `onedrive-tui --version` |
+| `-arch` | your machine's | Target architecture, for example `amd64` or `arm64` |
+| `-maintainer` | your git user name | Maintainer field of the package |
 
-### 4. View Configuration
-Shows your current active OneDrive client configuration (`onedrive --display-config`).
+To remove it again: `sudo apt remove onedrive-tui`. Your OneDrive profiles and settings are not touched.
 
-### 5. Edit Configuration
-Provides an interactive menu to safely modify your `~/.config/onedrive/config` file. You can easily set or remove options such as:
-- `sync_dir`: Your local synchronization directory.
-- `skip_file` / `skip_dir`: Patterns for files or directories to ignore.
-- Monitor intervals and logging frequencies.
-- Sync behaviors like `download_only`, `upload_only`, and `local_first`.
+## Run without installing
 
-### 6. Manage Sync List
-Opens your `~/.config/onedrive/sync_list` file in your default editor (or `nano`). This file allows you to specify exactly which directories or files to include or exclude from syncing.
+```bash
+CGO_ENABLED=0 go build -o onedrive-tui .
+./onedrive-tui
+```
 
-### 7-10. Background Monitor Management
-These options allow you to manage the `onedrive` systemd user service (`systemctl --user ... onedrive`):
-- **Start Background Monitor**: Starts continuous background syncing.
-- **Stop Background Monitor**: Stops the background service.
-- **Check Background Monitor Status**: Displays whether the service is currently running or stopped.
-- **View Monitor Logs**: Follows the live logs (`journalctl`) of the background service. Press `q` to exit.
+## Keys
 
-### 11. Authenticate / Re-Authenticate
-Starts the interactive authentication process (`onedrive --reauth`). Use this if you are logging in for the first time or if your authentication token has expired.
+| Key | Action |
+| --- | --- |
+| `↑` / `↓` | Move |
+| `Enter` | Select |
+| `Esc` | Go back |
+| `q` | Quit (from the profile list or main menu) |
+
+Every screen shows its own keys on the bottom line.
+
+## Profiles
+
+The first screen lists your OneDrive accounts. Each profile is a config folder: `~/.config/onedrive` is `default`, and `~/.config/onedrive-<name>` is `<name>`. The list shows whether each one is signed in and whether it is syncing in the background. Choose **+ New profile** to add another account.
+
+## Main menu
+
+The top of the screen always shows whether the profile is signed in, whether the background monitor is running, and which folder is synced.
+
+### Sync
+
+- **Sync now** runs one sync (`onedrive --sync`) and shows the output live. Press `x` to cancel.
+- **Check sync status** reports whether anything is waiting to sync.
+- **Full resync** rebuilds the client's local database from OneDrive (`--resync`). It asks for confirmation first. You need it after changing the sync folder, the skip rules or the sync list; the menu reminds you when that is the case.
+
+If the background monitor is running, it is paused during a sync and started again afterwards, including when the sync fails or is cancelled.
+
+### Background monitor
+
+- **Start / Stop background monitor** turns continuous syncing on or off.
+- **Live logs** follows the monitor's output.
+- **Monitor details** shows how it is running and its process ID.
+
+The `default` profile runs as the systemd user service `onedrive`. Other profiles, and systems without systemd, run the monitor as a standalone process that keeps going after you close the app. Its log is written to `~/.local/state/onedrive-tui/<profile>.log`.
+
+### Settings
+
+- **Edit settings** changes the common options in the profile's `config` file: sync folder, skip rules, download-only or upload-only mode, monitor intervals, threads. On/off options toggle with `Enter`; press `d` to put an option back to its default. Other lines in the file are left alone.
+- **Choose what to sync** edits the profile's `sync_list` in a built-in editor. `Ctrl+S` saves.
+- **Show full configuration** shows everything the client is using (`--display-config`).
+
+### Account
+
+- **Sign in** starts the client's login. Open the link it prints in a browser, sign in, then paste the address of the blank page you land on.
+- **Sign in again** does the same for a profile that is already connected. It removes the saved login first, so it asks for confirmation.
+- **Switch profile** returns to the profile list.
 
 ## Troubleshooting
 
-- **"whiptail is not installed"**: Install `whiptail` using your package manager (e.g., `apt install whiptail`).
-- **"OneDrive client not found"**: Ensure the `abraunegg/onedrive` client is installed and accessible in your `$PATH`.
-- **Background Monitor fails to start**: Make sure you have enabled user lingering or that your system supports systemd user services. You can check the logs using Option 10 to debug further.
+- **"The OneDrive client was not found"**: install abraunegg/onedrive and check that `onedrive --version` works in your terminal.
+- **The build fails with missing `stdlib.h`**: build with `CGO_ENABLED=0` as shown above.
+- **The monitor stops when you log out**: enable lingering for your user with `loginctl enable-linger $USER`.
