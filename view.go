@@ -237,11 +237,19 @@ func (m *model) confirmBody() []string {
 	out := []string{boldStyle.Render(c.title), ""}
 	wrapped := lipgloss.NewStyle().Width(min(m.contentWidth(), 72)).Render(c.body)
 	out = append(out, strings.Split(wrapped, "\n")...)
-	no, yes := buttonActive, buttonStyle
-	if c.yes {
-		no, yes = buttonStyle, buttonActive
+	labels := []string{"Cancel"}
+	for _, ch := range c.choices {
+		labels = append(labels, ch.label)
 	}
-	return append(out, "", no.Render("Cancel")+" "+yes.Render(c.yesLabel))
+	row := ""
+	for i, l := range labels {
+		st := buttonStyle
+		if i == c.cursor {
+			st = buttonActive
+		}
+		row += st.Render(l) + " "
+	}
+	return append(out, "", row)
 }
 
 // ---- small helpers ---------------------------------------------------------

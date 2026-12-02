@@ -41,11 +41,17 @@ type profileRow struct {
 
 type menuItem struct{ id, label, desc string } // an empty id marks a heading
 
+// choice is one button of a confirmBox, after the built-in Cancel.
+type choice struct {
+	label  string
+	action func() tea.Cmd
+}
+
 type confirmBox struct {
-	title, body, yesLabel string
-	yes                   bool
-	back                  screen
-	action                func() tea.Cmd
+	title, body string
+	choices     []choice
+	cursor      int // 0 is Cancel, 1.. are choices
+	back        screen
 }
 
 type model struct {
@@ -532,15 +538,15 @@ func (m *model) onKey(key tea.KeyMsg) tea.Cmd {
 	case scrConfirm:
 		c := m.confirm
 		switch k {
-		case "left", "right", "tab", "h", "l":
-			c.yes = !c.yes
-		case "n", "esc":
+		case "left", "h", "shift+tab":
+			c.cursor = (c.cursor + len(c.choices)) % (len(c.choices) + 1)
+		case "right", "l", "tab":
+			c.cursor = (c.cursor + 1) % (len(c.choices) + 1)
+		case "esc":
 			m.screen = c.back
-		case "y":
-			return c.action()
 		case "enter":
-			if c.yes {
-				return c.action()
+			if c.cursor > 0 {
+				return c.choices[c.cursor-1].action()
 			}
 			m.screen = c.back
 		}
@@ -607,7 +613,7 @@ func (m *model) menu() []menuItem {
 		{"", "Sync", ""},
 		{"sync", "Sync now", "Upload and download changes once"},
 		{"status", "Check sync status", "See whether anything is waiting to sync"},
-		{"resync", "Full resync…", "Preview the changes, then rebuild the database"},
+		{"resync", "Full resync…", "Rebuild the local database, with optional preview"},
 		{"", "Background monitor", ""},
 		toggle,
 		{"logs", "Live logs", "Watch what the monitor is doing"},
@@ -646,10 +652,23 @@ func (m *model) runAction(id string) tea.Cmd {
 	case "status":
 		return m.openTask(id, "Sync status", commandTask("onedrive", "--confdir", p.Dir, "--display-sync-status"))
 	case "resync":
-		// A trial run first: it lists what would change and waits for the
-		// user to approve before anything is touched.
-		return m.openTask("preview", "Full resync › Preview", commandTask("onedrive",
-			"--confdir", p.Dir, "--sync", "--resync", "--resync-auth", "--dry-run"))
+		m.confirm = &confirmBox{
+			title: "Full resync",
+			body: "A full resync throws away the client's local database and rebuilds it from what is in OneDrive now.\n\n" +
+				"Preview first does a trial run, lists what would be downloaded, uploaded and deleted, " +
+				"and waits for you to approve. It takes about twice as long in total.\n\n" +
+				"Resync now starts straight away without showing the list.",
+			choices: []choice{
+				{"Preview first", func() tea.Cmd {
+					return m.openTask("preview", "Full resync › Preview", commandTask("onedrive",
+						"--confdir", p.Dir, "--sync", "--resync", "--resync-auth", "--dry-run"))
+				}},
+				{"Resync now", func() tea.Cmd { return m.openTask("resync", "Full resync", syncTask(p, true)) }},
+			},
+			cursor: 1, // the harmless option
+			back:   scrMain,
+		}
+		m.screen = scrConfirm
 	case "toggle":
 		start := !m.mon.running
 		m.busy = "Stopping the background monitor…"
@@ -691,9 +710,8 @@ func (m *model) runAction(id string) tea.Cmd {
 			body: "This profile is already signed in. Signing in again removes the saved login first, " +
 				"so syncing stops until you finish signing in with a web browser.\n\n" +
 				"Only do this if the login has expired or you want to switch accounts.",
-			yesLabel: "Sign in again",
-			back:     scrMain,
-			action:   start,
+			choices: []choice{{"Sign in again", start}},
+			back:    scrMain,
 		}
 		m.screen = scrConfirm
 	case "switch":

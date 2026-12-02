@@ -9,11 +9,11 @@ A terminal interface for the [abraunegg/onedrive](https://github.com/abraunegg/o
 
 ## Install on Debian / Ubuntu (.deb)
 
-Download the latest `.deb` from the [Releases page](https://github.com/mukhlishasri/onedrive-tui/releases/latest), or fetch and install version 1.0.2 (64-bit Intel/AMD) directly:
+Download the latest `.deb` from the [Releases page](https://github.com/mukhlishasri/onedrive-tui/releases/latest), or fetch and install version 1.0.3 (64-bit Intel/AMD) directly:
 
 ```bash
-wget https://github.com/mukhlishasri/onedrive-tui/releases/download/v1.0.2/onedrive-tui_1.0.2_amd64.deb
-sudo apt install ./onedrive-tui_1.0.2_amd64.deb
+wget https://github.com/mukhlishasri/onedrive-tui/releases/download/v1.0.3/onedrive-tui_1.0.3_amd64.deb
+sudo apt install ./onedrive-tui_1.0.3_amd64.deb
 ```
 
 After that, start it from any terminal:
@@ -32,14 +32,14 @@ You need Go 1.24 or newer and `dpkg-deb`. From the repository root:
 
 ```bash
 go run ./tools/mkdeb
-sudo apt install ./dist/onedrive-tui_1.0.2_amd64.deb
+sudo apt install ./dist/onedrive-tui_1.0.3_amd64.deb
 ```
 
 Options for the packager:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-version` | `1.0.2` | Version written into the package and shown by `onedrive-tui --version` |
+| `-version` | `1.0.3` | Version written into the package and shown by `onedrive-tui --version` |
 | `-arch` | your machine's | Target architecture, for example `amd64` or `arm64` |
 | `-maintainer` | your git user name | Maintainer field of the package |
 
@@ -75,12 +75,15 @@ The top of the screen always shows whether the profile is signed in, whether the
 - **Check sync status** reports whether anything is waiting to sync.
 - **Full resync** rebuilds the client's local database from OneDrive (`--resync`). You need it after changing the sync folder, the skip rules or the sync list; the menu reminds you when that is the case.
 
-  Before anything is touched, the app does a trial run (`--dry-run`) and lists what the resync would do, grouped by direction:
+  When you select it, you choose how to run it:
+
+  - **Preview first** does a trial run (`--dry-run`) before anything is touched and lists what the resync would do. Press `y` to start the resync, `Esc` to cancel with nothing changed, or `Tab` to see the client's full trial-run output. The trial run reads the whole account, so the resync takes about twice as long in total.
+  - **Resync now** skips the trial run and starts immediately.
+
+  The preview groups the changes by direction:
 
   - **From OneDrive to this computer:** files to download, local items to delete, and locally changed files that would be kept as a renamed backup copy.
   - **From this computer to OneDrive:** new and changed files to upload, folders to create online, and items to delete from OneDrive.
-
-  Press `y` to start the resync, `Esc` to cancel with nothing changed, or `Tab` to see the client's full trial-run output. The trial run reads the whole account, so on a large OneDrive it takes a while, and the resync that follows takes about as long again.
 
 If the background monitor is running, it is paused during a sync and started again afterwards, including when the sync fails or is cancelled.
 
