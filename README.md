@@ -13,7 +13,7 @@ Build the package from the repository root, then install it:
 
 ```bash
 go run ./tools/mkdeb
-sudo apt install ./dist/onedrive-tui_1.0.0_amd64.deb
+sudo apt install ./dist/onedrive-tui_1.0.1_amd64.deb
 ```
 
 After that, start it from any terminal:
@@ -22,13 +22,13 @@ After that, start it from any terminal:
 onedrive-tui
 ```
 
-The package installs a single file, `/usr/bin/onedrive-tui`. It recommends the `onedrive` package, so `apt` installs the client too if your package sources provide it.
+The package installs a single file, `/usr/bin/onedrive-tui`, and has no package dependencies: the program is one statically linked binary, so installing it never pulls in or changes anything else. You install the `onedrive` client yourself, from whichever source you prefer.
 
 Options for the packager:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-version` | `1.0.0` | Version written into the package and shown by `onedrive-tui --version` |
+| `-version` | `1.0.1` | Version written into the package and shown by `onedrive-tui --version` |
 | `-arch` | your machine's | Target architecture, for example `amd64` or `arm64` |
 | `-maintainer` | your git user name | Maintainer field of the package |
 

@@ -2,7 +2,7 @@
 //
 // Run it from the repository root:
 //
-//	go run ./tools/mkdeb -version 1.0.0
+//	go run ./tools/mkdeb -version 1.0.1
 package main
 
 import (
@@ -21,7 +21,6 @@ Section: utils
 Priority: optional
 Architecture: %s
 Maintainer: %s
-Recommends: onedrive
 Homepage: https://github.com/mukhlishasri/onedrive-tui
 Description: Terminal interface for the abraunegg/onedrive client
  Menu-driven tool to sync, change settings, manage several OneDrive
@@ -30,7 +29,7 @@ Description: Terminal interface for the abraunegg/onedrive client
 `
 
 func main() {
-	version := flag.String("version", "1.0.0", "package version")
+	version := flag.String("version", "1.0.1", "package version")
 	arch := flag.String("arch", runtime.GOARCH, "target architecture (amd64, arm64, ...)")
 	maintainer := flag.String("maintainer", "", "maintainer field (default: your git user name)")
 	flag.Parse()
