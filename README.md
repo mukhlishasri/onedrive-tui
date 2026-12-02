@@ -95,7 +95,7 @@ The `default` profile runs as the systemd user service `onedrive`. Other profile
 ### Settings
 
 - **Edit settings** changes the common options in the profile's `config` file: sync folder, skip rules, download-only or upload-only mode, monitor intervals, threads. On/off options toggle with `Enter`; press `d` to put an option back to its default. Other lines in the file are left alone.
-- **Choose what to sync** edits the profile's `sync_list` in a built-in editor. `Ctrl+S` saves.
+- **Choose what to sync** edits the profile's `sync_list` in a built-in editor. `Ctrl+S` saves. The list limits syncing to the folders you name, in both directions: listed folders are downloaded and uploaded, everything else is ignored. An empty list syncs everything. For a one-way sync, turn on `download_only` or `upload_only` under **Edit settings** instead.
 - **Show full configuration** shows everything the client is using (`--display-config`).
 
 ### Account
@@ -104,8 +104,22 @@ The `default` profile runs as the systemd user service `onedrive`. Other profile
 - **Sign in again** does the same for a profile that is already connected. It removes the saved login first, so it asks for confirmation.
 - **Switch profile** returns to the profile list.
 
+## Keeping syncs fast
+
+A sync slows to a crawl when the folder contains huge numbers of small files, because every file and folder is a separate request to Microsoft. The usual cause is development folders such as `node_modules`: one project can hold tens of thousands of files, and they can all be recreated with `npm install`.
+
+Exclude them under **Edit settings** → `skip_dir`. A plain name matches a folder with that name at any depth, and `|` separates several names:
+
+```
+node_modules|.git|vendor|dist
+```
+
+Then run **Full resync**; the preview shows the shorter list before anything happens. Folders that were already uploaded stay in OneDrive until you delete them there. The skip rule only stops the client from syncing them further.
+
 ## Troubleshooting
 
 - **"The OneDrive client was not found"**: install abraunegg/onedrive and check that `onedrive --version` works in your terminal.
 - **The build fails with missing `stdlib.h`**: build with `CGO_ENABLED=0` as shown above.
 - **The monitor stops when you log out**: enable lingering for your user with `loginctl enable-linger $USER`.
+- **A sync or resync preview runs for a very long time with lines about `node_modules`**: press `x` to cancel and see [Keeping syncs fast](#keeping-syncs-fast).
+- **The preview lists nothing although you expect changes**: press `Tab` to read the client's full trial-run output.
