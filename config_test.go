@@ -72,3 +72,30 @@ func TestProfileNames(t *testing.T) {
 		t.Fatalf("unexpected default profile %+v / %s", d, d.Service())
 	}
 }
+
+func TestPlan(t *testing.T) {
+	var p plan
+	for _, line := range []string{
+		"Downloading file: ./Documents/a.txt ... done",
+		"Uploading new file: ./Photos/b.jpg ... done",
+		"Uploading modified file: Notes/c.md ... done",
+		"Successfully created the remote directory ./Photos/2026 on Microsoft OneDrive",
+		"Trying to delete local file: old.txt",
+		"Deleting local file: old.txt",
+		"Deleting item from Microsoft OneDrive: ./gone.txt",
+		"The local file to replace (./Documents/a.txt) has been modified locally since the last download. Renaming it to avoid potential local data loss.",
+		"Sync with Microsoft OneDrive is complete",
+	} {
+		p.add(line)
+	}
+	got := [][]string{p.download, p.uploadNew, p.uploadChange, p.createOnline, p.deleteLocal, p.deleteOnline, p.backedUp}
+	want := []string{"Documents/a.txt", "Photos/b.jpg", "Notes/c.md", "Photos/2026", "old.txt", "gone.txt", "Documents/a.txt"}
+	for i, w := range want {
+		if len(got[i]) != 1 || got[i][0] != w {
+			t.Fatalf("group %d = %v, want [%s]", i, got[i], w)
+		}
+	}
+	if p.total() != 7 {
+		t.Fatalf("total = %d", p.total())
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -195,6 +196,12 @@ func (m *model) taskBody() []string {
 		status = m.spin.View() + " Cancelling…"
 	case m.taskRunning && m.taskKind == "logs":
 		status = m.spin.View() + " Following the log"
+	case m.taskRunning && m.taskKind == "preview":
+		status = m.spin.View() + " Checking what a resync would change. Nothing is being changed yet…"
+	case m.previewReady() && m.showRaw:
+		status = accentStyle.Render("Trial run output") + mutedStyle.Render("  ·  press y to start the resync, esc to cancel")
+	case m.previewReady():
+		status = accentStyle.Render(planHeadline(m.plan.total())) + mutedStyle.Render("  ·  press y to start it, esc to cancel")
 	case m.taskRunning:
 		status = m.spin.View() + " Working…"
 	case m.taskCancelled:
@@ -217,6 +224,10 @@ func (m *model) taskHelp() string {
 		return "↑/↓ scroll · esc back"
 	case m.taskRunning:
 		return "↑/↓ scroll · x cancel"
+	case m.previewReady() && m.showRaw:
+		return "↑/↓ scroll · tab summary · y start the resync · esc cancel"
+	case m.previewReady():
+		return "↑/↓ scroll · tab full output · y start the resync · esc cancel"
 	}
 	return "↑/↓ scroll · esc back"
 }
@@ -273,4 +284,14 @@ func orNone(s string) string {
 		return "none"
 	}
 	return s
+}
+
+func planHeadline(n int) string {
+	switch n {
+	case 0:
+		return "A full resync will not transfer anything"
+	case 1:
+		return "A full resync will make 1 change"
+	}
+	return fmt.Sprintf("A full resync will make %d changes", n)
 }

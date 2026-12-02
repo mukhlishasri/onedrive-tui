@@ -82,6 +82,8 @@ type model struct {
 	taskRunning   bool
 	taskCancelled bool
 	taskErr       error
+	plan          plan // filled from the output of a resync preview
+	showRaw       bool // preview: show the client's output instead of the plan
 
 	confirm *confirmBox
 }
@@ -325,6 +327,11 @@ func (m *model) onTaskMsg(msg taskMsg) tea.Cmd {
 		return nil
 	}
 	if len(msg.lines) > 0 {
+		if m.taskKind == "preview" {
+			for _, l := range msg.lines {
+				m.plan.add(l)
+			}
+		}
 		m.taskLines = append(m.taskLines, msg.lines...)
 		if extra := len(m.taskLines) - maxTaskLines; extra > 0 {
 			m.taskLines = m.taskLines[extra:]
@@ -340,6 +347,11 @@ func (m *model) onTaskMsg(msg taskMsg) tea.Cmd {
 	}
 	m.taskRunning = false
 	m.taskErr = msg.err
+	if m.previewReady() {
+		m.showRaw = false
+		m.renderTask()
+		m.vp.GotoTop()
+	}
 	if m.taskKind == "resync" && msg.err == nil {
 		m.needsResync = false
 	}
@@ -491,10 +503,22 @@ func (m *model) onKey(key tea.KeyMsg) tea.Cmd {
 		switch {
 		case m.taskRunning && !follows && k == "x":
 			return m.cancelTask()
+		case m.previewReady() && k == "y":
+			return m.openTask("resync", "Full resync", syncTask(m.profile, true))
+		case m.previewReady() && k == "tab":
+			m.showRaw = !m.showRaw
+			m.renderTask()
+			m.vp.GotoTop()
+			return nil
+		case m.previewReady() && k == "enter":
+			return nil // starting the resync takes a deliberate "y"
 		case (!m.taskRunning || follows) && (k == "esc" || k == "enter" || k == "q"):
 			if m.taskRunning {
 				m.task.abandon()
 				m.taskRunning = false
+			}
+			if m.previewReady() {
+				m.setFlash("Resync cancelled. Nothing was changed.", false)
 			}
 			m.task = nil
 			m.screen = scrMain
@@ -583,7 +607,7 @@ func (m *model) menu() []menuItem {
 		{"", "Sync", ""},
 		{"sync", "Sync now", "Upload and download changes once"},
 		{"status", "Check sync status", "See whether anything is waiting to sync"},
-		{"resync", "Full resync…", "Rebuild the local database from OneDrive"},
+		{"resync", "Full resync…", "Preview the changes, then rebuild the database"},
 		{"", "Background monitor", ""},
 		toggle,
 		{"logs", "Live logs", "Watch what the monitor is doing"},
@@ -622,16 +646,10 @@ func (m *model) runAction(id string) tea.Cmd {
 	case "status":
 		return m.openTask(id, "Sync status", commandTask("onedrive", "--confdir", p.Dir, "--display-sync-status"))
 	case "resync":
-		m.confirm = &confirmBox{
-			title: "Run a full resync?",
-			body: "This throws away the client's local database and rebuilds it from what is in OneDrive now. " +
-				"It can take a long time on a large account.\n\n" +
-				"You only need it after changing the sync folder, the skip rules or the sync_list.",
-			yesLabel: "Resync",
-			back:     scrMain,
-			action:   func() tea.Cmd { return m.openTask("resync", "Full resync", syncTask(p, true)) },
-		}
-		m.screen = scrConfirm
+		// A trial run first: it lists what would change and waits for the
+		// user to approve before anything is touched.
+		return m.openTask("preview", "Full resync › Preview", commandTask("onedrive",
+			"--confdir", p.Dir, "--sync", "--resync", "--resync-auth", "--dry-run"))
 	case "toggle":
 		start := !m.mon.running
 		m.busy = "Stopping the background monitor…"
@@ -692,6 +710,7 @@ func (m *model) openTask(kind, title string, fn taskFunc) tea.Cmd {
 	m.taskKind, m.taskTitle = kind, title
 	m.taskLines = nil
 	m.taskRunning, m.taskCancelled, m.taskErr = true, false, nil
+	m.plan, m.showRaw = plan{}, false
 	m.screen = scrTask
 	m.renderTask()
 	m.vp.GotoTop()
@@ -770,6 +789,15 @@ func (m *model) resize() {
 	}
 }
 
+// previewReady reports whether a resync preview finished and awaits a decision.
+func (m *model) previewReady() bool {
+	return m.screen == scrTask && m.taskKind == "preview" && !m.taskRunning && !m.taskCancelled && m.taskErr == nil
+}
+
 func (m *model) renderTask() {
+	if m.previewReady() && !m.showRaw {
+		m.vp.SetContent(lipgloss.NewStyle().Width(m.contentWidth()).Render(m.plan.render()))
+		return
+	}
 	m.vp.SetContent(lipgloss.NewStyle().Width(m.contentWidth()).Render(strings.Join(m.taskLines, "\n")))
 }
