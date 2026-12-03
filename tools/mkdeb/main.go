@@ -2,7 +2,7 @@
 //
 // Run it from the repository root:
 //
-//	go run ./tools/mkdeb -version 1.0.3
+//	go run ./tools/mkdeb -version 1.1.0
 package main
 
 import (
@@ -29,7 +29,7 @@ Description: Terminal interface for the abraunegg/onedrive client
 `
 
 func main() {
-	version := flag.String("version", "1.0.3", "package version")
+	version := flag.String("version", "1.1.0", "package version")
 	arch := flag.String("arch", runtime.GOARCH, "target architecture (amd64, arm64, ...)")
 	maintainer := flag.String("maintainer", "", "maintainer field (default: your git user name)")
 	flag.Parse()

@@ -9,11 +9,11 @@ A terminal interface for the [abraunegg/onedrive](https://github.com/abraunegg/o
 
 ## Install on Debian / Ubuntu (.deb)
 
-Download the latest `.deb` from the [Releases page](https://github.com/mukhlishasri/onedrive-tui/releases/latest), or fetch and install version 1.0.3 (64-bit Intel/AMD) directly:
+Download the latest `.deb` from the [Releases page](https://github.com/mukhlishasri/onedrive-tui/releases/latest), or fetch and install version 1.1.0 (64-bit Intel/AMD) directly:
 
 ```bash
-wget https://github.com/mukhlishasri/onedrive-tui/releases/download/v1.0.3/onedrive-tui_1.0.3_amd64.deb
-sudo apt install ./onedrive-tui_1.0.3_amd64.deb
+wget https://github.com/mukhlishasri/onedrive-tui/releases/download/v1.1.0/onedrive-tui_1.1.0_amd64.deb
+sudo apt install ./onedrive-tui_1.1.0_amd64.deb
 ```
 
 After that, start it from any terminal:
@@ -32,14 +32,14 @@ You need Go 1.24 or newer and `dpkg-deb`. From the repository root:
 
 ```bash
 go run ./tools/mkdeb
-sudo apt install ./dist/onedrive-tui_1.0.3_amd64.deb
+sudo apt install ./dist/onedrive-tui_1.1.0_amd64.deb
 ```
 
 Options for the packager:
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-version` | `1.0.3` | Version written into the package and shown by `onedrive-tui --version` |
+| `-version` | `1.1.0` | Version written into the package and shown by `onedrive-tui --version` |
 | `-arch` | your machine's | Target architecture, for example `amd64` or `arm64` |
 | `-maintainer` | your git user name | Maintainer field of the package |
 
@@ -87,7 +87,7 @@ The top of the screen always shows whether the profile is signed in, whether the
   - **From OneDrive to this computer:** files to download, local items to delete, and locally changed files that would be kept as a renamed backup copy.
   - **From this computer to OneDrive:** new and changed files to upload, folders to create online, and items to delete from OneDrive.
 
-If the background monitor is running, it is paused during a sync and started again afterwards, including when the sync fails or is cancelled.
+If the background monitor is running, it is paused during a sync or a single-folder sync and started again afterwards, including when the sync fails or is cancelled.
 
 ### Background monitor
 
@@ -99,10 +99,10 @@ The `default` profile runs as the systemd user service `onedrive`. Other profile
 
 ### Settings
 
-**Edit settings** shows every option the client has, grouped by what it does: folders, direction, skipping, automatic sync and speed. Each row shows its plain-language name, its current value and, at the bottom of the screen, the name of the matching client setting, so the options are the same as in the client's own `config` file.
+**Edit settings** shows the main options the client has, grouped by what they do: folders, direction, skipping, automatic sync and speed. Each row shows its plain-language name, its current value and, at the bottom of the screen, the name of the matching client setting, so the options are the same as in the client's own `config` file.
 
 - `Enter` changes an on/off option or opens the value for editing. `d` puts an option back to its default. Other lines in the file are left alone.
-- **Choose what to sync** is the first row of the **Folders** group. It opens an editor where you list the OneDrive folders or files to sync, one per line, for example `/Documents` or `/Notes/todo.txt`. `Ctrl+S` saves. Only what you list is synced, in both directions. An empty list syncs everything. For a one-way sync, turn on **Only download** or **Only upload** instead.
+- **Choose what to sync** is the first row of the **Folders** group. It opens an editor where you list the OneDrive folders or files to sync, one per line, for example `/Documents` or `/Notes/todo.txt`. Put a `!` in front of a path to leave it out; put those lines first. `Ctrl+S` saves. Only what you list is synced, in both directions. An empty list syncs everything. For a one-way sync, turn on **Only download** or **Only upload** instead.
 - **Sync files at the top of OneDrive too** (`sync_root_files`) matters once the list is in use. Without it, files sitting directly in the top folder of OneDrive are skipped unless you list them.
 - **Deleting** has four settings. **Keep a copy in Trash** (`use_recycle_bin`) keeps a local copy in Trash when OneDrive deletes a file. **Delete local files that were removed in OneDrive** (`cleanup_local_files`) does the opposite and removes them here. **Do not delete in OneDrive** (`no_remote_delete`) stops deletions made here from reaching OneDrive. **Treat deleting more than this many items as a mistake** (`classify_as_big_delete`, default 1000) protects against a large accidental delete.
 - **Sync folders shared with you** (`sync_business_shared_items`) is for work accounts. It also syncs folders other people shared with you and added to My Files.
@@ -124,7 +124,7 @@ The `default` profile runs as the systemd user service `onedrive`. Other profile
 
 A sync slows to a crawl when the folder contains huge numbers of small files, because every file and folder is a separate request to Microsoft. The usual cause is development folders such as `node_modules`: one project can hold tens of thousands of files, and they can all be recreated with `npm install`.
 
-Exclude them under **Edit settings** → `skip_dir`. A plain name matches a folder with that name at any depth, and `|` separates several names:
+Exclude them under **Edit settings**, in **Skip folders with these names** (`skip_dir`). A plain name matches a folder with that name at any depth, and `|` separates several names:
 
 ```
 node_modules|.git|vendor|dist
