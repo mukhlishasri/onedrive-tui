@@ -121,6 +121,9 @@ func runQuiet(timeout time.Duration, name string, args ...string) (string, error
 }
 
 func systemdActive(p Profile) bool {
+	if noSystemd() {
+		return false
+	}
 	out, _ := runQuiet(5*time.Second, "systemctl", "--user", "is-active", p.Service())
 	// "activating" covers the unit's 15 second start-up delay.
 	return out == "active" || out == "activating" || out == "reloading"
@@ -181,8 +184,10 @@ func startMonitor(p Profile) (string, error) {
 	if st := monitorState(p); st.running {
 		return st.how, nil
 	}
-	if _, err := runQuiet(2*time.Minute, "systemctl", "--user", "start", p.Service()); err == nil && systemdActive(p) {
-		return "systemd", nil
+	if !noSystemd() {
+		if _, err := runQuiet(2*time.Minute, "systemctl", "--user", "start", p.Service()); err == nil && systemdActive(p) {
+			return "systemd", nil
+		}
 	}
 
 	logPath := p.LogFile()
@@ -231,6 +236,46 @@ func stopMonitor(p Profile) error {
 	}
 	return nil
 }
+
+// removeProfile forgets a profile: its login, settings, sync list and sync
+// database, which live in the client's config directory, and its log. The
+// folder on this computer and the files in OneDrive are not touched.
+func removeProfile(p Profile) error {
+	if err := stopMonitor(p); err != nil {
+		return err
+	}
+	if !noSystemd() {
+		// Stops the unit starting again at login; harmless if it was never enabled.
+		_, _ = runQuiet(time.Minute, "systemctl", "--user", "disable", p.Service())
+	}
+	// Refuse if the sync folder sits inside the profile's config directory,
+	// so that removing the directory can never remove synced files.
+	cfg, _ := readConfig(p.ConfigFile())
+	syncDir := cfg["sync_dir"]
+	if syncDir == "" {
+		syncDir = "~/OneDrive"
+	}
+	if rel, err := filepath.Rel(filepath.Clean(p.Dir), filepath.Clean(expandHome(syncDir))); err == nil && !strings.HasPrefix(rel, "..") {
+		return fmt.Errorf("the folder %s is inside the profile's settings folder, so the profile cannot be removed safely", syncDir)
+	}
+	if err := os.RemoveAll(p.Dir); err != nil {
+		return err
+	}
+	_ = os.Remove(p.LogFile())
+	return nil
+}
+
+// expandHome replaces a leading ~ with the home directory.
+func expandHome(path string) string {
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, strings.TrimPrefix(path, "~"))
+		}
+	}
+	return path
+}
+
+func noSystemd() bool { return os.Getenv("ONEDRIVE_TUI_NO_SYSTEMD") != "" }
 
 func lastLine(path string) string {
 	data, _ := os.ReadFile(path)

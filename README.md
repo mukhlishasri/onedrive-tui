@@ -63,7 +63,7 @@ Every screen shows its own keys on the bottom line.
 
 ## Profiles
 
-The first screen lists your OneDrive accounts. Each profile is a config folder: `~/.config/onedrive` is `default`, and `~/.config/onedrive-<name>` is `<name>`. The list shows whether each one is signed in and whether it is syncing in the background. Choose **+ New profile** to add another account.
+The first screen lists your OneDrive accounts. Each profile is a config folder: `~/.config/onedrive` is `default`, and `~/.config/onedrive-<name>` is `<name>`. The list shows whether each one is signed in and whether it is syncing in the background. Choose **+ New profile** to add another account. A profile can be removed from its main menu (see [Account](#account)).
 
 ## Main menu
 
@@ -97,14 +97,21 @@ The `default` profile runs as the systemd user service `onedrive`. Other profile
 
 ### Settings
 
-- **Edit settings** changes the common options in the profile's `config` file: sync folder, skip rules, download-only or upload-only mode, monitor intervals, threads. On/off options toggle with `Enter`; press `d` to put an option back to its default. Other lines in the file are left alone.
-- **Choose what to sync** edits the profile's `sync_list` in a built-in editor. `Ctrl+S` saves. The list limits syncing to the folders you name, in both directions: listed folders are downloaded and uploaded, everything else is ignored. An empty list syncs everything. For a one-way sync, turn on `download_only` or `upload_only` under **Edit settings** instead.
-- **Show full configuration** shows everything the client is using (`--display-config`).
+**Edit settings** shows every option the client has, grouped by what it does: folders, direction, skipping, automatic sync and speed. Each row shows its plain-language name, its current value and, at the bottom of the screen, the name of the matching client setting, so the options are the same as in the client's own `config` file.
+
+- `Enter` changes an on/off option or opens the value for editing. `d` puts an option back to its default. Other lines in the file are left alone.
+- **Choose what to sync** is the first row of the **Folders** group. It opens an editor where you list the OneDrive folders to sync, one per line. `Ctrl+S` saves. Only the folders you list are synced, in both directions. An empty list syncs everything. For a one-way sync, turn on **Only download** or **Only upload** instead.
+- Changing a setting that affects what is synced marks a **Full resync** as needed. The menu reminds you of it.
+
+**Show full configuration** shows everything the client is using (`--display-config`).
 
 ### Account
 
 - **Sign in** starts the client's login. Open the link it prints in a browser, sign in, then paste the address of the blank page you land on.
 - **Sign in again** does the same for a profile that is already connected. It removes the saved login first, so it asks for confirmation.
+- **Remove profile** forgets the profile in this app: its sign-in, its settings in the client's config folder (`~/.config/onedrive-<name>`), its sync list and sync database, and its log. The background monitor is stopped first. It asks for confirmation.
+
+  Your files are not deleted: neither the folder on this computer nor anything in OneDrive. The app refuses to remove a profile whose sync folder is inside its config folder, so synced files can never be removed that way.
 - **Switch profile** returns to the profile list.
 
 ## Keeping syncs fast

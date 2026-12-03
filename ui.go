@@ -79,6 +79,7 @@ type model struct {
 	ta       textarea.Model
 	taOrig   string
 	taWarned bool
+	syncBack screen // where the sync list editor returns to
 
 	vp            viewport.Model
 	task          *task
@@ -119,6 +120,10 @@ type (
 	reauthDoneMsg struct {
 		paused bool
 		err    error
+	}
+	removedMsg struct {
+		name string
+		err  error
 	}
 )
 
@@ -211,6 +216,10 @@ func prepReauth(p Profile) tea.Cmd {
 	}
 }
 
+func removeProfileCmd(p Profile) tea.Cmd {
+	return func() tea.Msg { return removedMsg{p.Name, removeProfile(p)} }
+}
+
 // signIn hands the terminal to the client's interactive login. It implements
 // tea.ExecCommand so the TUI steps aside while it runs.
 type signIn struct {
@@ -288,6 +297,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case taskMsg:
 		return m, m.onTaskMsg(msg)
+
+	case removedMsg:
+		m.busy = ""
+		m.screen = scrProfiles
+		m.rowCursor = 0
+		if msg.err != nil {
+			m.setFlash(msg.err.Error(), true)
+		} else {
+			m.setFlash("Profile “"+msg.name+"” removed. Your files were not touched.", false)
+		}
+		return m, loadProfiles
 
 	case reauthReadyMsg:
 		if msg.err != nil {
@@ -442,6 +462,9 @@ func (m *model) onKey(key tea.KeyMsg) tea.Cmd {
 		case "down", "j":
 			m.cfgCursor = min(m.cfgCursor+1, len(options)-1)
 		case "enter", " ":
+			if opt.kind == kindSyncList {
+				return m.openSyncList(scrConfig)
+			}
 			if opt.kind == kindBool {
 				cur := m.cfg[opt.key]
 				if cur == "" {
@@ -457,7 +480,9 @@ func (m *model) onKey(key tea.KeyMsg) tea.Cmd {
 			m.screen = scrConfigEdit
 			return m.input.Focus()
 		case "d", "backspace", "delete":
-			m.saveOption(opt, "")
+			if opt.kind != kindSyncList {
+				m.saveOption(opt, "")
+			}
 		case "esc", "q":
 			m.screen = scrMain
 		}
@@ -496,7 +521,7 @@ func (m *model) onKey(key tea.KeyMsg) tea.Cmd {
 				m.setFlash("You have unsaved changes. Press Esc again to discard them, or Ctrl+S to save.", true)
 				return nil
 			}
-			m.screen = scrMain
+			m.screen = m.syncBack
 		default:
 			m.taWarned = false
 			var cmd tea.Cmd
@@ -619,11 +644,11 @@ func (m *model) menu() []menuItem {
 		{"logs", "Live logs", "Watch what the monitor is doing"},
 		{"mondetails", "Monitor details", "Service and process information"},
 		{"", "Settings", ""},
-		{"settings", "Edit settings", "Sync folder, skip rules, intervals"},
-		{"synclist", "Choose what to sync", "Include or exclude folders (sync_list)"},
+		{"settings", "Edit settings", "Folders, what to sync, skipping, intervals"},
 		{"showconfig", "Show full configuration", "Everything the client is using"},
 		{"", "Account", ""},
 		auth,
+		{"remove", "Remove profile", "Delete this profile from this app and the client"},
 		{"switch", "Switch profile", "Manage a different OneDrive account"},
 		{"quit", "Quit", ""},
 	}
@@ -683,17 +708,17 @@ func (m *model) runAction(id string) tea.Cmd {
 	case "settings":
 		m.reloadConfig()
 		m.screen = scrConfig
-	case "synclist":
-		data, err := os.ReadFile(p.SyncListFile())
-		if err != nil && !os.IsNotExist(err) {
-			m.setFlash(err.Error(), true)
-			return nil
+	case "remove":
+		m.confirm = &confirmBox{
+			title: "Remove this profile?",
+			body: "This removes “" + p.Name + "” from OneDrive TUI and the client: its sign-in, settings, " +
+				"sync list and sync database, and its log. The background monitor is stopped.\n\n" +
+				"Nothing is deleted from the folder on this computer or from OneDrive. You can add the profile again later, " +
+				"but it will need a full resync and a new sign-in.",
+			choices: []choice{{"Remove profile", m.startRemove}},
+			back:    scrMain,
 		}
-		m.taOrig = string(data)
-		m.taWarned = false
-		m.ta.SetValue(m.taOrig)
-		m.screen = scrSyncList
-		return m.ta.Focus()
+		m.screen = scrConfirm
 	case "showconfig":
 		return m.openTask(id, "Full configuration", commandTask("onedrive", "--confdir", p.Dir, "--display-config"))
 	case "auth":
@@ -721,6 +746,29 @@ func (m *model) runAction(id string) tea.Cmd {
 		return tea.Quit
 	}
 	return nil
+}
+
+// startRemove runs from the confirmation box. The screen changes when the
+// removal finishes, so the spinner stays up meanwhile.
+func (m *model) startRemove() tea.Cmd {
+	m.busy = "Removing the profile…"
+	return tea.Batch(m.spin.Tick, removeProfileCmd(m.profile))
+}
+
+// openSyncList shows the sync list in the editor. back is the screen to
+// return to when the editor closes.
+func (m *model) openSyncList(back screen) tea.Cmd {
+	data, err := os.ReadFile(m.profile.SyncListFile())
+	if err != nil && !os.IsNotExist(err) {
+		m.setFlash(err.Error(), true)
+		return nil
+	}
+	m.taOrig = string(data)
+	m.taWarned = false
+	m.ta.SetValue(m.taOrig)
+	m.syncBack = back
+	m.screen = scrSyncList
+	return m.ta.Focus()
 }
 
 func (m *model) openTask(kind, title string, fn taskFunc) tea.Cmd {
@@ -780,7 +828,7 @@ func (m *model) saveSyncList() {
 	changed := content != m.taOrig
 	m.taOrig = content
 	m.ta.SetValue(content)
-	m.screen = scrMain
+	m.screen = m.syncBack
 	if changed {
 		m.needsResync = true
 		m.setFlash("Sync list saved. Run “Full resync” for it to take effect.", false)

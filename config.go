@@ -13,34 +13,75 @@ const (
 	kindText optKind = iota
 	kindInt
 	kindBool
+	kindSyncList // opens the sync list editor instead of changing a value
 )
 
-// option describes one setting of the onedrive client that the TUI can edit.
+// option describes one row of the settings screen. key is the client's own
+// config key, so the file stays readable by the client.
 type option struct {
-	key    string
-	help   string
-	def    string // the client's built-in default, shown when the key is unset
-	kind   optKind
-	resync bool // changing it requires a full resync
+	key, label, help string
+	def              string // the client's built-in default, shown when the key is unset
+	kind             optKind
+	resync           bool   // changing it requires a full resync
+	group            string // heading shown above the first row of a group
 }
 
 var options = []option{
-	{"sync_dir", "Local folder that is synchronised with OneDrive.", "~/OneDrive", kindText, true},
-	{"skip_file", "File name patterns to skip, separated by | (e.g. ~*|*.tmp).", "~*|.~*|*.tmp|*.swp|*.partial", kindText, true},
-	{"skip_dir", "Directory patterns to skip, separated by |.", "", kindText, true},
-	{"skip_dotfiles", "Skip files and folders whose name starts with a dot.", "false", kindBool, true},
-	{"skip_symlinks", "Skip symbolic links.", "false", kindBool, true},
-	{"skip_size", "Skip new files larger than this size in MB (0 = no limit).", "0", kindInt, false},
-	{"download_only", "Only download from OneDrive, never upload.", "false", kindBool, false},
-	{"upload_only", "Only upload to OneDrive, never download.", "false", kindBool, false},
-	{"local_first", "Treat local files as the source of truth when syncing.", "false", kindBool, false},
-	{"monitor_interval", "Seconds between syncs while the background monitor is running.", "300", kindInt, false},
-	{"monitor_log_frequency", "Log a status line every N monitor cycles.", "12", kindInt, false},
-	{"monitor_fullscan_frequency", "Monitor cycles between full scans of OneDrive.", "12", kindInt, false},
-	{"check_nomount", "Stop syncing if a .nosync file exists in the sync folder root.", "false", kindBool, false},
-	{"check_nosync", "Skip any directory that contains a .nosync file.", "false", kindBool, false},
-	{"disable_notifications", "Turn off desktop notifications in monitor mode.", "false", kindBool, false},
-	{"threads", "Number of parallel transfer threads (keep at or below CPU cores).", "8", kindInt, false},
+	{key: "sync_dir", group: "Folders", label: "Folder on this computer",
+		help: "The folder on this computer that holds your OneDrive files. It is created if it does not exist.",
+		def:  "~/OneDrive", kind: kindText, resync: true},
+	{key: "sync_list", label: "Choose what to sync",
+		help: "Pick the OneDrive folders to sync, one per line. Leave it empty to sync everything. Opens an editor.",
+		kind: kindSyncList, resync: true},
+
+	{key: "download_only", group: "Direction", label: "Only download (never upload)",
+		help: "Copies OneDrive to this computer and never sends changes back to OneDrive.",
+		def:  "false", kind: kindBool},
+	{key: "upload_only", label: "Only upload (never download)",
+		help: "Sends this computer's changes to OneDrive and never brings changes down from it.",
+		def:  "false", kind: kindBool},
+	{key: "local_first", label: "This computer's changes go first",
+		help: "Uploads this computer's changes before downloading OneDrive's. When both sides changed a file, this computer's version is the one that wins.",
+		def:  "false", kind: kindBool},
+
+	{key: "skip_file", group: "Skipping", label: "Skip files with these names",
+		help: "Names that are never synced, separated by |. * matches any text, so *.tmp skips every file ending in .tmp. The default skips temporary and partly downloaded files.",
+		def:  "~*|.~*|*.tmp|*.swp|*.partial", kind: kindText, resync: true},
+	{key: "skip_dir", label: "Skip folders with these names",
+		help: "Folder names that are never synced, separated by |, for example node_modules|.git. They are skipped wherever they appear.",
+		def:  "", kind: kindText, resync: true},
+	{key: "skip_dotfiles", label: "Skip names that start with a dot",
+		help: "Skips hidden files and folders, such as .git or .env.",
+		def:  "false", kind: kindBool, resync: true},
+	{key: "skip_symlinks", label: "Skip symbolic links",
+		help: "Links to other files or folders are not synced.",
+		def:  "false", kind: kindBool, resync: true},
+	{key: "check_nosync", label: "Skip folders that contain a .nosync file",
+		help: "A folder with a file named .nosync in it is skipped, together with everything inside it.",
+		def:  "false", kind: kindBool, resync: true},
+	{key: "check_nomount", label: "Stop if the folder holds a .nosync file",
+		help: "Stops the whole sync when the top of the sync folder has a .nosync file. Use it as a safety switch for a drive that may not be mounted.",
+		def:  "false", kind: kindBool},
+	{key: "skip_size", label: "Skip files larger than (MB)",
+		help: "Larger new files are not synced. 0 means no limit.",
+		def:  "0", kind: kindInt},
+
+	{key: "monitor_interval", group: "Automatic sync", label: "Automatic sync every (seconds)",
+		help: "How long the background monitor waits between syncs.",
+		def:  "300", kind: kindInt},
+	{key: "monitor_fullscan_frequency", label: "Full check every (cycles)",
+		help: "Number of monitor cycles between full checks of the whole OneDrive. Full checks catch changes the monitor may have missed.",
+		def:  "12", kind: kindInt},
+	{key: "monitor_log_frequency", label: "Status line in the log every (cycles)",
+		help: "How often the monitor writes a status line to its log.",
+		def:  "12", kind: kindInt},
+	{key: "disable_notifications", label: "Turn off desktop notifications",
+		help: "Stops the pop-up messages the monitor shows when files change.",
+		def:  "false", kind: kindBool},
+
+	{key: "threads", group: "Speed", label: "Files transferred at the same time",
+		help: "More is faster on a good connection. Keep it at or below the number of CPU cores.",
+		def:  "8", kind: kindInt},
 }
 
 var configLine = regexp.MustCompile(`^\s*([A-Za-z_]+)\s*=\s*"(.*)"\s*$`)

@@ -52,9 +52,9 @@ func (m *model) View() string {
 		crumb, body = m.profile.Name+" › Settings", m.configBody()
 		help = "↑/↓ move · enter change · d reset to default · esc back"
 	case scrConfigEdit:
-		crumb, help = m.profile.Name+" › Settings › "+m.editing.key, "enter save · esc cancel"
+		crumb, help = m.profile.Name+" › Settings › "+m.editing.label, "enter save · esc cancel"
 		body = []string{
-			boldStyle.Render(m.editing.key),
+			boldStyle.Render(m.editing.label),
 			"",
 			m.editing.help,
 			mutedStyle.Render("Leave empty to use the default (" + orNone(m.editing.def) + ")."),
@@ -62,12 +62,12 @@ func (m *model) View() string {
 			m.input.View(),
 		}
 	case scrSyncList:
-		crumb, help = m.profile.Name+" › Choose what to sync", "ctrl+s save · esc cancel"
+		crumb, help = m.profile.Name+" › Settings › Choose what to sync", "ctrl+s save · esc back"
 		body = []string{
-			boldStyle.Render("Sync list") + mutedStyle.Render("  "+tilde(m.profile.SyncListFile())),
-			"One path per line, relative to the top of your OneDrive. Leave it empty to sync everything.",
+			boldStyle.Render("Folders to sync") + mutedStyle.Render("  "+tilde(m.profile.SyncListFile())),
+			"One folder per line, starting at the top of your OneDrive. Leave it empty to sync everything.",
 			mutedStyle.Render("  /Documents          sync this folder"),
-			mutedStyle.Render("  !/Documents/Temp    but leave this one out (put exclusions first)"),
+			mutedStyle.Render("  !/Documents/Temp    leave this part out (put these lines first)"),
 			"",
 		}
 		body = append(body, strings.Split(m.ta.View(), "\n")...)
@@ -169,24 +169,69 @@ func (m *model) mainBody() []string {
 
 func (m *model) configBody() []string {
 	var list []string
+	cur := 0
 	for i, o := range options {
-		val, set := m.cfg[o.key]
-		shown := mutedStyle.Render(orNone(o.def) + "  (default)")
-		if set {
-			shown = val
-			if o.kind == kindBool {
-				shown = map[bool]string{true: goodStyle.Render("on"), false: "off"}[val == "true"]
+		if o.group != "" {
+			if len(list) > 0 {
+				list = append(list, "")
 			}
-		} else if o.kind == kindBool {
-			shown = mutedStyle.Render(map[bool]string{true: "on", false: "off"}[o.def == "true"] + "  (default)")
+			list = append(list, mutedStyle.Render(strings.ToUpper(o.group)))
 		}
-		list = append(list, cursorLine(i == m.cfgCursor, pad(o.key, 30), shown))
+		if i == m.cfgCursor {
+			cur = len(list)
+		}
+		list = append(list, cursorLine(i == m.cfgCursor, pad(o.label, 44), m.optionValue(o)))
 	}
-	foot := []string{"", options[m.cfgCursor].help}
-	if options[m.cfgCursor].resync {
+	o := options[m.cfgCursor]
+	foot := append([]string{""}, wrapLines(o.help, m.contentWidth())...)
+	if o.kind == kindSyncList {
+		foot = append(foot, mutedStyle.Render("Stored in the sync_list file of this profile."))
+	} else {
+		foot = append(foot, mutedStyle.Render("abraunegg/onedrive setting: "+o.key))
+	}
+	if o.resync {
 		foot = append(foot, warnStyle.Render("Changing this needs a full resync afterwards."))
 	}
-	return append(window(list, m.cfgCursor, m.bodyHeight()-3), foot...)
+	return append(window(list, cur, m.bodyHeight()-len(foot)), foot...)
+}
+
+// optionValue is how a setting's current value is shown.
+func (m *model) optionValue(o option) string {
+	if o.kind == kindSyncList {
+		switch n := syncListCount(m.profile); n {
+		case 0:
+			return mutedStyle.Render("everything")
+		case 1:
+			return "1 folder"
+		default:
+			return fmt.Sprintf("%d folders", n)
+		}
+	}
+	val, set := m.cfg[o.key]
+	if o.kind == kindBool {
+		on := val == "true"
+		if !set {
+			on = o.def == "true"
+			return mutedStyle.Render(map[bool]string{true: "on", false: "off"}[on] + "  (default)")
+		}
+		return map[bool]string{true: goodStyle.Render("on"), false: "off"}[on]
+	}
+	if !set || val == "" {
+		return mutedStyle.Render(orNone(o.def) + "  (default)")
+	}
+	return val
+}
+
+// syncListCount counts the folder lines in the profile's sync list.
+func syncListCount(p Profile) int {
+	data, _ := os.ReadFile(p.SyncListFile())
+	n := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) != "" {
+			n++
+		}
+	}
+	return n
 }
 
 func (m *model) taskBody() []string {
@@ -302,4 +347,9 @@ func planHeadline(n int) string {
 		return "A full resync will make 1 change"
 	}
 	return fmt.Sprintf("A full resync will make %d changes", n)
+}
+
+// wrapLines wraps text to width and returns it as separate lines.
+func wrapLines(text string, width int) []string {
+	return strings.Split(lipgloss.NewStyle().Width(width).Render(text), "\n")
 }
