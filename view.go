@@ -65,12 +65,19 @@ func (m *model) View() string {
 		crumb, help = m.profile.Name+" › Settings › Choose what to sync", "ctrl+s save · esc back"
 		body = []string{
 			boldStyle.Render("Folders to sync") + mutedStyle.Render("  "+tilde(m.profile.SyncListFile())),
-			"One folder per line, starting at the top of your OneDrive. Leave it empty to sync everything.",
+			"One folder or file per line, starting at the top of your OneDrive. Leave it empty to sync everything.",
 			mutedStyle.Render("  /Documents          sync this folder"),
+			mutedStyle.Render("  /Notes/todo.txt     sync this file"),
 			mutedStyle.Render("  !/Documents/Temp    leave this part out (put these lines first)"),
 			"",
 		}
 		body = append(body, strings.Split(m.ta.View(), "\n")...)
+	case scrFolderPrompt:
+		crumb, help = m.profile.Name+" › Sync one folder", "enter sync · esc cancel"
+		body = []string{boldStyle.Render("Folder to sync once"), ""}
+		body = append(body, wrapLines("Give a folder inside your sync folder, relative to it. Only this folder is synced, once. "+
+			"Use it to get one folder up to date without a full sync.", m.contentWidth())...)
+		body = append(body, "", m.input.View())
 	case scrTask:
 		crumb, body, help = m.profile.Name+" › "+m.taskTitle, m.taskBody(), m.taskHelp()
 	case scrConfirm:
@@ -176,6 +183,10 @@ func (m *model) configBody() []string {
 				list = append(list, "")
 			}
 			list = append(list, mutedStyle.Render(strings.ToUpper(o.group)))
+			if o.group == "Folders" {
+				list = append(list, m.folderTable()...)
+				list = append(list, "")
+			}
 		}
 		if i == m.cfgCursor {
 			cur = len(list)
@@ -202,9 +213,9 @@ func (m *model) optionValue(o option) string {
 		case 0:
 			return mutedStyle.Render("everything")
 		case 1:
-			return "1 folder"
+			return "1 item"
 		default:
-			return fmt.Sprintf("%d folders", n)
+			return fmt.Sprintf("%d items", n)
 		}
 	}
 	val, set := m.cfg[o.key]
@@ -222,16 +233,43 @@ func (m *model) optionValue(o option) string {
 	return val
 }
 
-// syncListCount counts the folder lines in the profile's sync list.
-func syncListCount(p Profile) int {
+// syncListItems returns the non-empty lines of the profile's sync list.
+func syncListItems(p Profile) []string {
 	data, _ := os.ReadFile(p.SyncListFile())
-	n := 0
+	var items []string
 	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) != "" {
-			n++
+		if line = strings.TrimSpace(line); line != "" {
+			items = append(items, line)
 		}
 	}
-	return n
+	return items
+}
+
+func syncListCount(p Profile) int { return len(syncListItems(p)) }
+
+// folderTable shows where each sync list item lives: on this computer, as
+// the item name, and in OneDrive.
+func (m *model) folderTable() []string {
+	dir := m.cfg["sync_dir"]
+	if dir == "" {
+		dir = "~/OneDrive"
+	}
+	const colLocal, colItem = 36, 28
+	header := pad("LOCAL SYNC DIR", colLocal) + pad("SYNC ITEM", colItem) + "DIRECTORY IN ONEDRIVE"
+	lines := []string{mutedStyle.Render(header)}
+	items := syncListItems(m.profile)
+	if len(items) == 0 {
+		return append(lines, pad(dir, colLocal)+pad("everything", colItem)+"/ (the whole OneDrive)")
+	}
+	for _, item := range items {
+		if strings.HasPrefix(item, "!") {
+			lines = append(lines, pad("(left out)", colLocal)+pad(item, colItem)+mutedStyle.Render("not synced"))
+			continue
+		}
+		local := strings.TrimRight(dir, "/") + "/" + strings.TrimLeft(item, "/")
+		lines = append(lines, pad(local, colLocal)+pad(item, colItem)+item)
+	}
+	return lines
 }
 
 func (m *model) taskBody() []string {

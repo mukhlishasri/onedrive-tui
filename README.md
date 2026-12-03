@@ -73,6 +73,8 @@ The top of the screen always shows whether the profile is signed in, whether the
 
 - **Sync now** runs one sync (`onedrive --sync`) and shows the output live. Press `x` to cancel.
 - **Check sync status** reports whether anything is waiting to sync.
+- **Check storage space** shows how much of your OneDrive is used (`--display-quota`).
+- **Sync one folder…** syncs a single folder inside your sync folder, once (`--single-directory`). Type the folder relative to the sync folder, for example `Documents/Work`.
 - **Full resync** rebuilds the client's local database from OneDrive (`--resync`). You need it after changing the sync folder, the skip rules or the sync list; the menu reminds you when that is the case.
 
   When you select it, you choose how to run it:
@@ -100,7 +102,10 @@ The `default` profile runs as the systemd user service `onedrive`. Other profile
 **Edit settings** shows every option the client has, grouped by what it does: folders, direction, skipping, automatic sync and speed. Each row shows its plain-language name, its current value and, at the bottom of the screen, the name of the matching client setting, so the options are the same as in the client's own `config` file.
 
 - `Enter` changes an on/off option or opens the value for editing. `d` puts an option back to its default. Other lines in the file are left alone.
-- **Choose what to sync** is the first row of the **Folders** group. It opens an editor where you list the OneDrive folders to sync, one per line. `Ctrl+S` saves. Only the folders you list are synced, in both directions. An empty list syncs everything. For a one-way sync, turn on **Only download** or **Only upload** instead.
+- **Choose what to sync** is the first row of the **Folders** group. It opens an editor where you list the OneDrive folders or files to sync, one per line, for example `/Documents` or `/Notes/todo.txt`. `Ctrl+S` saves. Only what you list is synced, in both directions. An empty list syncs everything. For a one-way sync, turn on **Only download** or **Only upload** instead.
+- **Sync files at the top of OneDrive too** (`sync_root_files`) matters once the list is in use. Without it, files sitting directly in the top folder of OneDrive are skipped unless you list them.
+- **Deleting** has four settings. **Keep a copy in Trash** (`use_recycle_bin`) keeps a local copy in Trash when OneDrive deletes a file. **Delete local files that were removed in OneDrive** (`cleanup_local_files`) does the opposite and removes them here. **Do not delete in OneDrive** (`no_remote_delete`) stops deletions made here from reaching OneDrive. **Treat deleting more than this many items as a mistake** (`classify_as_big_delete`, default 1000) protects against a large accidental delete.
+- **Sync folders shared with you** (`sync_business_shared_items`) is for work accounts. It also syncs folders other people shared with you and added to My Files.
 - Changing a setting that affects what is synced marks a **Full resync** as needed. The menu reminds you of it.
 
 **Show full configuration** shows everything the client is using (`--display-config`).
@@ -109,6 +114,7 @@ The `default` profile runs as the systemd user service `onedrive`. Other profile
 
 - **Sign in** starts the client's login. Open the link it prints in a browser, sign in, then paste the address of the blank page you land on.
 - **Sign in again** does the same for a profile that is already connected. It removes the saved login first, so it asks for confirmation.
+- **Sign out** removes the saved login (`--logout`) and keeps the settings, the sync list and your files. Sign in again to resume syncing.
 - **Remove profile** forgets the profile in this app: its sign-in, its settings in the client's config folder (`~/.config/onedrive-<name>`), its sync list and sync database, and its log. The background monitor is stopped first. It asks for confirmation.
 
   Your files are not deleted: neither the folder on this computer nor anything in OneDrive. The app refuses to remove a profile whose sync folder is inside its config folder, so synced files can never be removed that way.

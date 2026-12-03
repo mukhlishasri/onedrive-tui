@@ -27,6 +27,7 @@ const (
 	scrConfig
 	scrConfigEdit
 	scrSyncList
+	scrFolderPrompt
 	scrTask
 	scrConfirm
 )
@@ -340,7 +341,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Everything else (cursor blink and the like) goes to the focused widget.
 	var cmd tea.Cmd
 	switch m.screen {
-	case scrNewProfile, scrConfigEdit:
+	case scrNewProfile, scrConfigEdit, scrFolderPrompt:
 		m.input, cmd = m.input.Update(msg)
 	case scrSyncList:
 		m.ta, cmd = m.ta.Update(msg)
@@ -529,6 +530,23 @@ func (m *model) onKey(key tea.KeyMsg) tea.Cmd {
 			return cmd
 		}
 
+	case scrFolderPrompt:
+		switch k {
+		case "esc":
+			m.screen = scrMain
+		case "enter":
+			folder := strings.Trim(strings.TrimSpace(m.input.Value()), "/")
+			if folder == "" || strings.Contains(folder, "..") {
+				m.setFlash("Enter a folder inside your sync folder, for example Documents/Work.", true)
+				return nil
+			}
+			return m.openTask("folder", "Sync one folder", singleFolderTask(m.profile, folder))
+		default:
+			var cmd tea.Cmd
+			m.input, cmd = m.input.Update(key)
+			return cmd
+		}
+
 	case scrTask:
 		follows := m.taskKind == "logs"
 		switch {
@@ -634,10 +652,12 @@ func (m *model) menu() []menuItem {
 	if m.signedIn {
 		auth = menuItem{"auth", "Sign in again", "Use this if the login has expired"}
 	}
-	return []menuItem{
+	items := []menuItem{
 		{"", "Sync", ""},
 		{"sync", "Sync now", "Upload and download changes once"},
 		{"status", "Check sync status", "See whether anything is waiting to sync"},
+		{"storage", "Check storage space", "How much of your OneDrive is used"},
+		{"folder", "Sync one folder…", "Sync a single folder inside your sync folder, once"},
 		{"resync", "Full resync…", "Rebuild the local database, with optional preview"},
 		{"", "Background monitor", ""},
 		toggle,
@@ -652,6 +672,15 @@ func (m *model) menu() []menuItem {
 		{"switch", "Switch profile", "Manage a different OneDrive account"},
 		{"quit", "Quit", ""},
 	}
+	if m.signedIn {
+		for i, it := range items {
+			if it.id == "remove" {
+				items = append(items[:i], append([]menuItem{{"logout", "Sign out", "Remove the saved login; settings and files are kept"}}, items[i:]...)...)
+				break
+			}
+		}
+	}
+	return items
 }
 
 func (m *model) moveMenu(items []menuItem, step int) {
@@ -665,7 +694,7 @@ func (m *model) moveMenu(items []menuItem, step int) {
 
 func (m *model) runAction(id string) tea.Cmd {
 	p := m.profile
-	needLogin := id == "sync" || id == "resync" || id == "status" || id == "toggle" && !m.mon.running
+	needLogin := id == "sync" || id == "resync" || id == "status" || id == "storage" || id == "folder" || id == "toggle" && !m.mon.running
 	if needLogin && !m.signedIn {
 		m.setFlash("This profile is not connected yet. Choose “Sign in” first.", true)
 		return nil
@@ -716,6 +745,22 @@ func (m *model) runAction(id string) tea.Cmd {
 				"Nothing is deleted from the folder on this computer or from OneDrive. You can add the profile again later, " +
 				"but it will need a full resync and a new sign-in.",
 			choices: []choice{{"Remove profile", m.startRemove}},
+			back:    scrMain,
+		}
+		m.screen = scrConfirm
+	case "storage":
+		return m.openTask(id, "Storage space", commandTask("onedrive", "--confdir", p.Dir, "--display-quota"))
+	case "folder":
+		m.input.Placeholder = "for example: Documents/Work"
+		m.input.SetValue("")
+		m.screen = scrFolderPrompt
+		return m.input.Focus()
+	case "logout":
+		m.confirm = &confirmBox{
+			title: "Sign out?",
+			body: "This removes the saved login for this profile. Your settings, sync list and files are kept. " +
+				"Sign in again to resume syncing.",
+			choices: []choice{{"Sign out", func() tea.Cmd { return m.openTask("logout", "Sign out", logoutTask(p)) }}},
 			back:    scrMain,
 		}
 		m.screen = scrConfirm

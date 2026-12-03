@@ -388,6 +388,38 @@ func commandTask(name string, args ...string) taskFunc {
 // so it is paused first and started again afterwards, even if the sync fails
 // or is cancelled.
 func syncTask(p Profile, resync bool) taskFunc {
+	args := []string{"--confdir", p.Dir, "--sync"}
+	if resync {
+		// --resync-auth answers the client's own "are you sure" prompt;
+		// the TUI has already asked.
+		args = append(args, "--resync", "--resync-auth")
+	}
+	return pausedTask(p, args)
+}
+
+// singleFolderTask syncs one folder, given relative to the sync folder.
+func singleFolderTask(p Profile, folder string) taskFunc {
+	return pausedTask(p, []string{"--confdir", p.Dir, "--sync", "--single-directory", folder})
+}
+
+// logoutTask removes the saved login. The monitor is stopped first, since it
+// cannot run without a login.
+func logoutTask(p Profile) taskFunc {
+	return func(ctx context.Context, emit func(string)) error {
+		if monitorState(p).running {
+			emit("Stopping the background monitor first…")
+			if err := stopMonitor(p); err != nil {
+				return err
+			}
+		}
+		return runStream(ctx, emit, "onedrive", "--confdir", p.Dir, "--logout")
+	}
+}
+
+// pausedTask runs the client with args. A running monitor holds the client's
+// database, so it is paused first and started again afterwards, even if the
+// run fails or is cancelled.
+func pausedTask(p Profile, args []string) taskFunc {
 	return func(ctx context.Context, emit func(string)) error {
 		paused := false
 		if monitorState(p).running {
@@ -398,12 +430,6 @@ func syncTask(p Profile, resync bool) taskFunc {
 			paused = true
 		}
 
-		args := []string{"--confdir", p.Dir, "--sync"}
-		if resync {
-			// --resync-auth answers the client's own "are you sure" prompt;
-			// the TUI has already asked.
-			args = append(args, "--resync", "--resync-auth")
-		}
 		err := runStream(ctx, emit, "onedrive", args...)
 
 		if paused {
